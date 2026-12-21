@@ -3,6 +3,23 @@ import { ensureChatTables, sql } from "../../../lib/db";
 
 export const runtime = "nodejs";
 
+async function notifyBaker(message, conversationId) {
+  try {
+    const topic = process.env.NTFY_TOPIC || "sprinkle-crumb-baker-alerts-2026";
+    await fetch(`https://ntfy.sh/${topic}`, {
+      method: "POST",
+      headers: {
+        "Title": "New Sprinkle & Crumb message",
+        "Priority": "high",
+        "Tags": "cake,speech_balloon"
+      },
+      body: `Customer: ${message}\n\nOpen inbox: https://sprinklecrumb.vercel.app/baker`
+    });
+  } catch (err) {
+    console.error("Notification failed:", err);
+  }
+}
+
 export async function GET(request) {
   try {
     await ensureChatTables();
@@ -40,6 +57,10 @@ export async function POST(request) {
       VALUES (${conversationId}, 'customer', ${message})
       RETURNING id, conversation_id, sender, message, created_at
     `;
+
+    // Notify the baker (fire-and-forget)
+    notifyBaker(message, conversationId);
+
     return NextResponse.json({ message: saved });
   } catch (error) {
     console.error("Chat POST:", error);
